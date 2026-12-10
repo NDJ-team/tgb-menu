@@ -1,4 +1,5 @@
 import { firebaseConfig, ownerUid, ownerLogin, ownerEmail } from './firebase-config.js';
+import { menuSeed } from './menu-data.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
 import { getAuth, onAuthStateChanged, sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, signOut } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import { collection, deleteDoc, doc, getFirestore, onSnapshot, setDoc } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
@@ -14,6 +15,7 @@ let editingId = null;
 let photo = '';
 let loaded = false;
 let loadError = false;
+let usingSeed = false;
 let authUser = null;
 let db = null;
 let auth = null;
@@ -100,8 +102,18 @@ function closeForm() {
   editingId = null;
 }
 
+const isOwner = () => Boolean(authUser && authUser.emailVerified && configuredOwnerUid && authUser.uid === configuredOwnerUid);
+
+function syncSeedControls() {
+  const importBtn = document.querySelector('#importSeed');
+  const seedHint = document.querySelector('#seedHint');
+  if (importBtn) importBtn.classList.toggle('hidden', !(usingSeed && isOwner()));
+  if (seedHint) seedHint.classList.toggle('hidden', !usingSeed);
+}
+
 function updateAdminVisibility() {
-  const owner = Boolean(authUser && authUser.emailVerified && configuredOwnerUid && authUser.uid === configuredOwnerUid);
+  const owner = isOwner();
+  syncSeedControls();
   authBox.classList.toggle('hidden', owner);
   ownerControls.classList.toggle('hidden', !owner);
   if (owner) {
@@ -133,6 +145,25 @@ document.querySelector('#adminOpen').addEventListener('click', () => {
 document.querySelector('#addItem').addEventListener('click', () => showForm());
 document.querySelector('#cancelEdit').addEventListener('click', closeForm);
 document.querySelector('#logoutOwner').addEventListener('click', async () => { if (auth) await signOut(auth); });
+document.querySelector('#importSeed').addEventListener('click', async () => {
+  const btn = document.querySelector('#importSeed');
+  if (!authUser || !db || btn.disabled) return;
+  btn.disabled = true;
+  try {
+    let done = 0;
+    for (const entry of menuSeed) {
+      await setDoc(doc(db, 'menuItems', entry.id), entry);
+      done += 1;
+      btn.textContent = `Сохраняем… ${done}/${menuSeed.length}`;
+    }
+    setAuthMessage(`Меню сохранено в базу: ${done} позиций. Теперь его можно редактировать.`);
+  } catch (err) {
+    setAuthMessage(`Не удалось сохранить меню: ${err.message}`);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Сохранить меню в базу';
+  }
+});
 
 adminSearch.addEventListener('input', renderAdmin);
 adminCategoryFilter.addEventListener('change', renderAdmin);
@@ -240,10 +271,13 @@ if (!configured) {
   onSnapshot(collection(db, 'menuItems'), snapshot => {
     loaded = true;
     loadError = false;
-    items = snapshot.docs.map(d => ({...d.data(), id: d.id}));
+    const remote = snapshot.docs.map(d => ({...d.data(), id: d.id}));
+    usingSeed = remote.length === 0;
+    items = usingSeed ? menuSeed : remote;
     render();
     renderAdmin();
-    if (!items.length) setAuthMessage('База готова к заполнению. Добавьте позиции через админ-панель.');
+    syncSeedControls();
+    if (usingSeed) setAuthMessage('Показано готовое меню клуба. Владелец может сохранить его в базу одним нажатием.');
   }, err => {
     loadError = true;
     render();
