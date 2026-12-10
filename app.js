@@ -126,6 +126,10 @@ function leaveAdmin() {
 window.addEventListener('hashchange', syncAdminRoute);
 document.querySelector('#adminClose').addEventListener('click', leaveAdmin);
 document.querySelector('#authClose').addEventListener('click', leaveAdmin);
+document.querySelector('#adminOpen').addEventListener('click', () => {
+  if (location.hash === '#admin') syncAdminRoute();
+  else location.hash = '#admin';
+});
 document.querySelector('#addItem').addEventListener('click', () => showForm());
 document.querySelector('#cancelEdit').addEventListener('click', closeForm);
 document.querySelector('#logoutOwner').addEventListener('click', async () => { if (auth) await signOut(auth); });
